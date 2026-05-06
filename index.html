@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Student Engagement Dashboard</title>
+
+  <!-- Chart.js for charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- SheetJS to read .xlsx / .csv files in the browser — no server needed -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      color: #1a202c;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1a365d;
+      color: white;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    header h1 { font-size: 20px; font-weight: 600; }
+    header span { font-size: 13px; opacity: 0.7; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 28px 20px; }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #718096;
+      margin-bottom: 12px;
+    }
+
+    /* ── Upload Zone ── */
+    .upload-zone {
+      background: white;
+      border: 2px dashed #bee3f8;
+      border-radius: 12px;
+      padding: 36px 24px;
+      text-align: center;
+      margin-bottom: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: #3182ce;
+      background: #ebf8ff;
+    }
+    .upload-zone input[type="file"] { display: none; }
+    .upload-icon { font-size: 40px; margin-bottom: 12px; }
+    .upload-zone h2 { font-size: 16px; font-weight: 600; color: #2d3748; margin-bottom: 6px; }
+    .upload-zone p  { font-size: 13px; color: #718096; margin-bottom: 16px; }
+
+    .btn-upload {
+      display: inline-block;
+      background: #3182ce;
+      color: white;
+      border: none;
+      padding: 10px 28px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-upload:hover { background: #2b6cb0; }
+
+    .upload-hint { margin-top: 14px; font-size: 12px; color: #a0aec0; }
+    .template-link {
+      font-size: 12px; color: #3182ce; cursor: pointer;
+      text-decoration: underline; background: none; border: none; padding: 0;
+    }
+
+    /* ── Loaded bar ── */
+    .file-loaded-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: #c6f6d5;
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #276749;
+      font-weight: 500;
+    }
+    .file-loaded-bar.show { display: flex; }
+    .btn-clear {
+      margin-left: auto;
+      background: none;
+      border: 1px solid #38a169;
+      color: #276749;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-clear:hover { background: #9ae6b4; }
+
+    /* ── Error bar ── */
+    .error-bar {
+      display: none;
+      background: #fed7d7;
+      color: #822727;
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+    .error-bar.show { display: block; }
+
+    /* ── Dashboard ── */
+    #dashboard { display: none; }
+    #dashboard.show { display: block; }
+
+    /* ── Stat Cards ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px 24px;
+      border-left: 4px solid #3182ce;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .stat-card.green  { border-left-color: #38a169; }
+    .stat-card.orange { border-left-color: #dd6b20; }
+    .stat-card.red    { border-left-color: #e53e3e; }
+    .stat-label { font-size: 12px; color: #718096; margin-bottom: 6px; }
+    .stat-value { font-size: 28px; font-weight: 700; color: #1a202c; }
+    .stat-sub   { font-size: 12px; color: #718096; margin-top: 4px; }
+
+    /* ── Charts ── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 640px) { .charts-row { grid-template-columns: 1fr; } }
+
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .card-title { font-size: 14px; font-weight: 600; color: #2d3748; margin-bottom: 16px; }
+
+    /* ── Table ── */
+    .table-wrap {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+      margin-bottom: 28px;
+      overflow-x: auto;
+    }
+
+    .table-controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .table-controls input,
+    .table-controls select {
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 13px;
+      background: white;
+    }
+    .table-controls input { flex: 1; min-width: 180px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #718096;
+      border-bottom: 1px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    td { padding: 10px 12px; border-bottom: 1px solid #f7fafc; color: #2d3748; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f7fafc; }
+
+    .bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .bar-bg   { flex: 1; height: 6px; background: #e2e8f0; border-radius: 10px; overflow: hidden; min-width: 60px; }
+    .bar-fill { height: 100%; border-radius: 10px; background: #3182ce; }
+    .bar-label { font-size: 12px; color: #718096; min-width: 32px; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.excellent { background: #c6f6d5; color: #276749; }
+    .badge.good      { background: #bee3f8; color: #2c5282; }
+    .badge.average   { background: #feebc8; color: #7b341e; }
+    .badge.poor      { background: #fed7d7; color: #822727; }
+
+    .no-data { text-align: center; padding: 32px; color: #a0aec0; font-size: 13px; }
+
+    /* ── Pagination ── */
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 14px; font-size: 12px; color: #718096; flex-wrap: wrap; gap: 8px;
+    }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn {
+      padding: 4px 10px; border: 1px solid #e2e8f0;
+      border-radius: 6px; background: white; cursor: pointer; font-size: 12px;
+    }
+    .page-btn:hover  { background: #ebf8ff; }
+    .page-btn.active { background: #3182ce; color: white; border-color: #3182ce; }
+    .page-btn:disabled { opacity: 0.4; cursor: default; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Student Engagement Dashboard</h1>
+  <span>MTech EdTech Dept — Spring 2025</span>
+</header>
+
+<div class="container">
+
+  <!-- ── UPLOAD SECTION ── -->
+  <p class="section-title">Data Source</p>
+
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+    <div class="upload-icon">📂</div>
+    <h2>Upload Student Data</h2>
+    <p>Drag & drop your Excel (.xlsx) or CSV file here</p>
+    <button class="btn-upload" onclick="document.getElementById('fileInput').click()">
+      Choose File
+    </button>
+    <div class="upload-hint">
+      Supported: .xlsx, .xls, .csv &nbsp;|&nbsp;
+      <button class="template-link" onclick="downloadTemplate()">⬇ Download sample template</button>
+    </div>
+  </div>
+
+  <!-- Loaded bar -->
+  <div class="file-loaded-bar" id="loadedBar">
+    ✅ <span id="loadedFileName"></span> loaded —
+    <strong id="loadedCount">0</strong> students found
+    <button class="btn-clear" onclick="clearData()">✕ Clear</button>
+  </div>
+
+  <!-- Error bar -->
+  <div class="error-bar" id="errorBar"></div>
+
+  <!-- ── DASHBOARD ── -->
+  <div id="dashboard">
+
+    <p class="section-title">Overview</p>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Students</div>
+        <div class="stat-value" id="statTotal">—</div>
+        <div class="stat-sub"  id="statTotalSub"></div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-label">Avg Completion</div>
+        <div class="stat-value" id="statCompletion">—</div>
+        <div class="stat-sub"  id="statCompletionSub"></div>
+      </div>
+      <div class="stat-card orange">
+        <div class="stat-label">Avg Score</div>
+        <div class="stat-value" id="statScore">—</div>
+        <div class="stat-sub"  id="statScoreSub"></div>
+      </div>
+      <div class="stat-card red">
+        <div class="stat-label">At Risk / Poor</div>
+        <div class="stat-value" id="statRisk">—</div>
+        <div class="stat-sub"  id="statRiskSub"></div>
+      </div>
+    </div>
+
+    <p class="section-title">Analytics</p>
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-title">Completion Distribution</div>
+        <canvas id="completionChart" height="220"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Score Distribution</div>
+        <canvas id="scoreChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:28px;">
+      <div class="card-title">Avg Completion % by Module / Track</div>
+      <canvas id="moduleChart" height="140"></canvas>
+    </div>
+
+    <p class="section-title">Student Records</p>
+    <div class="table-wrap">
+      <div class="table-controls">
+        <input  type="text"   id="searchInput"  placeholder="🔍  Search by name or module…" oninput="applyFilters()" />
+        <select id="statusFilter" onchange="applyFilters()">
+          <option value="">All statuses</option>
+          <option>Excellent</option><option>Good</option>
+          <option>Average</option><option>Poor</option>
+        </select>
+        <select id="moduleFilter" onchange="applyFilters()">
+          <option value="">All modules</option>
+        </select>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Name</th><th>Module / Track</th>
+            <th>Completion</th><th>Score</th>
+            <th>Attendance %</th><th>Assignments</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="studentTbody"></tbody>
+      </table>
+
+      <div id="noData" class="no-data" style="display:none;">No students match your filters.</div>
+
+      <div class="pagination" id="pagination">
+        <span id="pageInfo"></span>
+        <div class="page-btns" id="pageBtns"></div>
+      </div>
+    </div>
+
+  </div><!-- /dashboard -->
+
+</div><!-- /container -->
+
+<script>
+/* ═══════════════════════════════════════
+   STATE
+═══════════════════════════════════════ */
+let allStudents      = [];
+let filteredStudents = [];
+let chartComp = null, chartScore = null, chartModule = null;
+const PAGE_SIZE = 15;
+let currentPage = 1;
+
+/* ═══════════════════════════════════════
+   DRAG & DROP
+═══════════════════════════════════════ */
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragover'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+});
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) processFile(e.target.files[0]);
+});
+
+/* ═══════════════════════════════════════
+   READ FILE  (SheetJS handles xlsx + csv)
+═══════════════════════════════════════ */
+function processFile(file) {
+  hideError();
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb    = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows  = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      if (!rows.length) { showError('The file appears to be empty.'); return; }
+      const students = parseRows(rows);
+      if (!students.length) {
+        showError('Could not find required columns. Download the sample template to see the expected format.');
+        return;
+      }
+      allStudents = students;
+      showDashboard(file.name);
+    } catch(err) {
+      showError('Could not read file: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ═══════════════════════════════════════
+   PARSE ROWS — flexible column matching
+   Works even if headers have spaces or
+   different capitalisation
+═══════════════════════════════════════ */
+function parseRows(rows) {
+  const norm = k => k.toString().toLowerCase().trim().replace(/[\s_%]+/g, '_');
+
+  return rows.map((row, idx) => {
+    const r = {};
+    Object.keys(row).forEach(k => { r[norm(k)] = row[k]; });
+
+    const name       = r['name'] || r['student_name'] || r['student'] || ('Student ' + (idx+1));
+    const module     = r['module'] || r['track'] || r['course'] || r['subject'] || '—';
+    const completion = parseFloat(r['completion'] || r['completion_'] || r['completion_percent'] || 0);
+    const score      = parseFloat(r['score'] || r['avg_score'] || r['marks'] || r['grade'] || 0);
+    const attendance = parseFloat(r['attendance'] || r['attendance_'] || r['attendance_percent'] || 0);
+    const assignments= parseInt(r['assignments_submitted'] || r['assignments'] || r['submitted'] || 0);
+
+    const avg    = (completion + score) / 2;
+    const status = avg >= 85 ? 'Excellent' : avg >= 70 ? 'Good' : avg >= 50 ? 'Average' : 'Poor';
+
+    return { name, module, completion, score, attendance, assignments, status };
+  }).filter(s => s.name && (s.completion || s.score));
+}
+
+/* ═══════════════════════════════════════
+   SHOW DASHBOARD
+═══════════════════════════════════════ */
+function showDashboard(fileName) {
+  document.getElementById('loadedBar').classList.add('show');
+  document.getElementById('loadedFileName').textContent = fileName;
+  document.getElementById('loadedCount').textContent    = allStudents.length;
+  document.getElementById('dashboard').classList.add('show');
+
+  renderStats();
+  renderCharts();
+  populateModuleFilter();
+  filteredStudents = [...allStudents];
+  currentPage = 1;
+  renderTable();
+}
+
+/* ── Stats ── */
+function renderStats() {
+  const n        = allStudents.length;
+  const avgComp  = avg(allStudents.map(s => s.completion));
+  const avgScore = avg(allStudents.map(s => s.score));
+  const atRisk   = allStudents.filter(s => s.status === 'Poor' || s.status === 'Average').length;
+  const excellent= allStudents.filter(s => s.status === 'Excellent').length;
+
+  set('statTotal',         n);
+  set('statTotalSub',      excellent + ' excellent performers');
+  set('statCompletion',    avgComp.toFixed(1) + '%');
+  set('statCompletionSub', 'across ' + n + ' students');
+  set('statScore',         avgScore.toFixed(1) + '/100');
+  set('statScoreSub',      'class average');
+  set('statRisk',          atRisk);
+  set('statRiskSub',       ((atRisk/n)*100).toFixed(0) + '% need attention');
+}
+
+/* ── Charts ── */
+function renderCharts() {
+  if (chartComp)   chartComp.destroy();
+  if (chartScore)  chartScore.destroy();
+  if (chartModule) chartModule.destroy();
+
+  // Completion histogram
+  const compBuckets = ['0–20%','21–40%','41–60%','61–80%','81–100%'];
+  const compCounts  = [0,0,0,0,0];
+  allStudents.forEach(s => { compCounts[Math.min(Math.floor(s.completion/20),4)]++; });
+
+  chartComp = new Chart(document.getElementById('completionChart'), {
+    type: 'bar',
+    data: {
+      labels: compBuckets,
+      datasets: [{ label: 'Students', data: compCounts,
+        backgroundColor: ['#e53e3e','#dd6b20','#d69e2e','#38a169','#3182ce'] }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f0f4f8' } }
+      }
+    }
+  });
+
+  // Score histogram
+  const scoreBuckets = ['0–20','21–40','41–60','61–80','81–100'];
+  const scoreCounts  = [0,0,0,0,0];
+  allStudents.forEach(s => { scoreCounts[Math.min(Math.floor(s.score/20),4)]++; });
+
+  chartScore = new Chart(document.getElementById('scoreChart'), {
+    type: 'bar',
+    data: {
+      labels: scoreBuckets,
+      datasets: [{ label: 'Students', data: scoreCounts, backgroundColor: '#805ad5' }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f0f4f8' } }
+      }
+    }
+  });
+
+  // Module bar (horizontal)
+  const modMap = {};
+  allStudents.forEach(s => {
+    if (!modMap[s.module]) modMap[s.module] = [];
+    modMap[s.module].push(s.completion);
+  });
+  const modLabels = Object.keys(modMap);
+  const modAvgs   = modLabels.map(m => +avg(modMap[m]).toFixed(1));
+
+  chartModule = new Chart(document.getElementById('moduleChart'), {
+    type: 'bar',
+    data: {
+      labels: modLabels,
+      datasets: [{ label: 'Avg Completion %', data: modAvgs,
+        backgroundColor: '#3182ce', borderRadius: 4 }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { min: 0, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#f0f4f8' } },
+        y: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+/* ── Populate module dropdown ── */
+function populateModuleFilter() {
+  const sel  = document.getElementById('moduleFilter');
+  const mods = [...new Set(allStudents.map(s => s.module))].sort();
+  sel.innerHTML = '<option value="">All modules</option>';
+  mods.forEach(m => {
+    const o = document.createElement('option');
+    o.value = o.textContent = m;
+    sel.appendChild(o);
+  });
+}
+
+/* ═══════════════════════════════════════
+   FILTER + SEARCH
+═══════════════════════════════════════ */
+function applyFilters() {
+  const q   = document.getElementById('searchInput').value.toLowerCase();
+  const st  = document.getElementById('statusFilter').value;
+  const mod = document.getElementById('moduleFilter').value;
+
+  filteredStudents = allStudents.filter(s =>
+    (!q   || s.name.toLowerCase().includes(q) || s.module.toLowerCase().includes(q)) &&
+    (!st  || s.status === st) &&
+    (!mod || s.module === mod)
+  );
+  currentPage = 1;
+  renderTable();
+}
+
+/* ═══════════════════════════════════════
+   TABLE + PAGINATION
+═══════════════════════════════════════ */
+function renderTable() {
+  const tbody  = document.getElementById('studentTbody');
+  const noData = document.getElementById('noData');
+  const total  = filteredStudents.length;
+  const pages  = Math.ceil(total / PAGE_SIZE) || 1;
+  currentPage  = Math.min(currentPage, pages);
+
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const slice = filteredStudents.slice(start, start + PAGE_SIZE);
+
+  if (!slice.length) {
+    tbody.innerHTML = '';
+    noData.style.display = 'block';
+  } else {
+    noData.style.display = 'none';
+    tbody.innerHTML = slice.map((s, i) => {
+      const barColor = s.completion >= 80 ? '#38a169' : s.completion >= 60 ? '#3182ce' : s.completion >= 40 ? '#dd6b20' : '#e53e3e';
+      const bc       = { Excellent:'excellent', Good:'good', Average:'average', Poor:'poor' }[s.status] || 'poor';
+      return `<tr>
+        <td style="color:#a0aec0">${start + i + 1}</td>
+        <td style="font-weight:600">${esc(s.name)}</td>
+        <td>${esc(s.module)}</td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar-bg"><div class="bar-fill" style="width:${s.completion}%;background:${barColor}"></div></div>
+            <span class="bar-label">${s.completion}%</span>
+          </div>
+        </td>
+        <td>${s.score}/100</td>
+        <td>${s.attendance ? s.attendance + '%' : '—'}</td>
+        <td>${s.assignments || '—'}</td>
+        <td><span class="badge ${bc}">${s.status}</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Pagination
+  set('pageInfo', `Showing ${Math.min(start+1,total)}–${Math.min(start+PAGE_SIZE,total)} of ${total} students`);
+  const btns = document.getElementById('pageBtns');
+  btns.innerHTML = '';
+  btns.appendChild(makeBtn('‹', currentPage === 1, () => { currentPage--; renderTable(); }));
+  const sp = Math.max(1, currentPage - 2);
+  const ep = Math.min(pages, sp + 4);
+  for (let p = sp; p <= ep; p++) {
+    const b = makeBtn(p, false, () => { currentPage = p; renderTable(); });
+    if (p === currentPage) b.classList.add('active');
+    btns.appendChild(b);
+  }
+  btns.appendChild(makeBtn('›', currentPage === pages, () => { currentPage++; renderTable(); }));
+}
+
+function makeBtn(label, disabled, fn) {
+  const b = document.createElement('button');
+  b.className = 'page-btn';
+  b.textContent = label;
+  b.disabled = disabled;
+  if (!disabled) b.addEventListener('click', fn);
+  return b;
+}
+
+/* ═══════════════════════════════════════
+   CLEAR DATA
+═══════════════════════════════════════ */
+function clearData() {
+  allStudents = filteredStudents = [];
+  [chartComp, chartScore, chartModule].forEach(c => c && c.destroy());
+  chartComp = chartScore = chartModule = null;
+  document.getElementById('dashboard').classList.remove('show');
+  document.getElementById('loadedBar').classList.remove('show');
+  document.getElementById('fileInput').value = '';
+  hideError();
+}
+
+/* ═══════════════════════════════════════
+   DOWNLOAD SAMPLE TEMPLATE  (.xlsx)
+   Uses SheetJS — same library already
+   loaded on the page
+═══════════════════════════════════════ */
+function downloadTemplate() {
+  const data = [
+    ['Name',          'Module',                  'Completion_%', 'Score', 'Attendance_%', 'Assignments_Submitted'],
+    ['Priya Sharma',  'Intro to ML',              89, 82, 92, 12],
+    ['Arjun Mehta',   'Deep Learning',             74, 76, 88, 10],
+    ['Sneha Iyer',    'NLP Fundamentals',          68, 71, 80,  9],
+    ['Rohan Das',     'Computer Vision',           61, 68, 75,  8],
+    ['Kavya Nair',    'Reinforcement Learning',    44, 63, 60,  6],
+    ['Rahul Verma',   'Edge AI Deployment',        38, 60, 55,  5],
+    ['Ananya Patel',  'Intro to ML',               95, 91, 97, 14],
+    ['Dev Sharma',    'Deep Learning',             82, 79, 85, 11],
+    ['Meera Joshi',   'NLP Fundamentals',          57, 66, 70,  7],
+    ['Karan Singh',   'Computer Vision',           72, 73, 82,  9],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Students');
+  XLSX.writeFile(wb, 'student_template.xlsx');
+}
+
+/* ═══════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════ */
+function avg(arr) { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0; }
+function set(id, val) { document.getElementById(id).textContent = val; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showError(msg) {
+  const el = document.getElementById('errorBar');
+  el.textContent = '⚠️ ' + msg; el.classList.add('show');
+}
+function hideError() { document.getElementById('errorBar').classList.remove('show'); }
+</script>
+</body>
+</html>
